@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice Builder</title>
+<meta name="claude:search" content="An invoice builder: a form on the left where you type your details, the client's details and the line items, and a live invoice page on the right that updates as you type. Line totals, subtotal, tax and the total due calculate themselves. The invoice is laid out in a Swiss editorial style with hairline rules and tracked monospace labels, and prints to a clean US Letter page or PDF with the form hidden. Also called a freelance invoice generator or billing sheet maker.">
+<style>
+  @font-face{font-family:Mono;src:url(fonts/DejaVuSansMono.ttf) format('truetype');font-weight:400;font-display:block}
+  @font-face{font-family:Mono;src:url(fonts/DejaVuSansMono-Bold.ttf) format('truetype');font-weight:700;font-display:block}
+  @font-face{font-family:Heros;src:url(fonts/HerosCn-Bold.otf) format('opentype');font-weight:700;font-display:block}
+  :root{--ink:#0E0E10;--gray:#7E7E82;--grayl:#B6B6BA;--accent:#5BC72E;
+        --line:#DCDCE0;--rule:0.6pt solid var(--ink);--hair:0.6pt solid #C9C9CD}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:#F4F4F5;color:var(--ink);font-family:Mono,ui-monospace,monospace;
+       -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .lbl{font-weight:700;font-size:6pt;letter-spacing:.2em;text-transform:uppercase}
+  .dim{color:var(--gray)} .acc{color:var(--accent)}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<!-- ══════════ app shell ══════════ -->
+<style>
+  .app{display:grid;grid-template-columns:380px 1fr;height:100%}
+  .stage{background:#55565A;overflow:auto;display:flex;justify-content:center;
+         align-items:flex-start;padding:28px 20px}
+  @media(max-width:980px){
+    .app{grid-template-columns:1fr;height:auto}
+    .stage{padding:18px 10px}
+  }
+  @media print{
+    body{background:#fff}
+    @page{size:letter;margin:0}
+    .app{display:block;height:auto}
+    .panel{display:none!important}
+    .stage{background:none;padding:0;display:block;overflow:visible}
+    .fit{transform:none!important;width:auto!important;height:auto!important}
+  }
+</style>
+<div class="app">
+
+  <!-- ══════════ form panel ══════════ -->
+  <style>
+    .panel{background:#fff;border-right:1px solid var(--line);overflow:auto;
+           padding:18px 20px 60px}
+    .brand{display:flex;align-items:center;padding-bottom:22px}
+    .brand .mk{font-weight:700;font-size:15pt;color:var(--accent);line-height:1}
+    fieldset{border:0;padding:0;margin:0 0 22px}
+    legend{font-weight:700;font-size:6pt;letter-spacing:.2em;text-transform:uppercase;
+           color:var(--accent);padding:0 0 7px}
+    .fl{display:block;margin-bottom:9px}
+    .fl span{display:block;font-size:5.5pt;letter-spacing:.18em;text-transform:uppercase;
+             color:var(--gray);margin-bottom:3px}
+    .fl input{width:100%;font:inherit;font-size:9pt;letter-spacing:.02em;color:var(--ink);
+              background:#FAFAFB;border:1px solid var(--line);border-radius:0;
+              padding:6px 8px;text-transform:uppercase}
+    .fl input:focus{outline:0;border-color:var(--accent);background:#fff}
+    .fl input::placeholder{color:var(--grayl);text-transform:uppercase}
+    .trio{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+    .duo{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+    .item{border:1px solid var(--line);padding:9px;margin-bottom:8px;position:relative;background:#FAFAFB}
+    .item .duo{grid-template-columns:1fr 1fr}
+    .x{position:absolute;top:5px;right:6px;border:0;background:none;color:var(--grayl);
+       font:inherit;font-size:10pt;line-height:1;cursor:pointer;padding:2px 4px}
+    .x:hover{color:var(--ink)}
+    .btn{font:inherit;font-weight:700;font-size:6pt;letter-spacing:.2em;text-transform:uppercase;
+         color:var(--accent);background:none;border:1px dashed var(--accent);
+         padding:8px 12px;cursor:pointer;width:100%}
+    .btn:hover{background:#F1FCEB}
+  </style>
+  <aside class="panel">
+    <div class="brand">
+      <span class="mk">◥◣_◢◤</span>
+    </div>
+
+    <fieldset>
+      <legend>Invoice</legend>
+      <label class="fl"><span>Number</span><input id="i_no" value="INV-001"></label>
+      <div class="trio">
+        <label class="fl"><span>Issued</span><input id="i_issued" placeholder="12.23.2026"></label>
+        <label class="fl"><span>Due</span><input id="i_due" placeholder="01.22.2027"></label>
+        <label class="fl"><span>Terms</span><input id="i_terms" value="NET 30"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>From</legend>
+      <label class="fl"><span>Name</span><input id="i_f1" placeholder="Your name"></label>
+      <label class="fl"><span>Address</span><input id="i_f2" placeholder="Street"></label>
+      <label class="fl"><span>City / state / zip</span><input id="i_f3" placeholder="City, ST 00000"></label>
+      <div class="duo">
+        <label class="fl"><span>Email</span><input id="i_f4" placeholder="you@mail.com"></label>
+        <label class="fl"><span>Phone</span><input id="i_f5" placeholder="000 000 0000"></label>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Bill to</legend>
+      <label class="fl"><span>Client</span><input id="i_b1" placeholder="Client company"></label>
+      <label class="fl"><span>Attention</span><input id="i_b2" placeholder="Contact name"></label>
+      <label class="fl"><span>Address</span><input id="i_b3" placeholder="Street"></label>
+      <label class="fl"><span>City / state / zip</span><input id="i_b4" placeholder="City, ST 00000"></label>
+      <label class="fl"><span>Email</span><input id="i_b5" placeholder="ap@client.com"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Line items</legend>
+      <div id="itemform"></div>
+      <button class="btn" id="add" type="button">+ Add line</button>
+    </fieldset>
+
+    <fieldset>
+      <legend>Tax</legend>
+      <label class="fl"><span>Rate %</span><input id="i_tax" value="0" inputmode="decimal"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Payment</legend>
+      <label class="fl"><span>Method</span><input id="i_p1" placeholder="Bank transfer / ACH"></label>
+      <label class="fl"><span>Account name</span><input id="i_p2" placeholder="Your name"></label>
+      <label class="fl"><span>Account details</span><input id="i_p3" placeholder="Acct · routing · handle"></label>
+      <label class="fl"><span>Bank</span><input id="i_p4" placeholder="Bank name"></label>
+    </fieldset>
+  </aside>
+
+  <!-- ══════════ invoice page ══════════ -->
+  <style>
+    .fit{transform-origin:top center}
+    .sheet{width:8.5in;height:11in;padding:.5in;background:#fff;
+           display:flex;flex-direction:column;box-shadow:0 2px 22px rgba(0,0,0,.4)}
+    @media print{.sheet{box-shadow:none}}
+    .sheet .val{font-size:8pt;letter-spacing:.03em;text-transform:uppercase;
+                line-height:13.5pt;min-height:13.5pt;display:block}
+    .ghost{color:var(--grayl)}
+    .rule{border-top:var(--rule)} .hair{border-top:var(--hair)}
+
+    .shead{display:flex;align-items:flex-end;justify-content:space-between;padding-bottom:6pt}
+    .shead .mk{font-weight:700;font-size:19pt;color:var(--accent);line-height:1}
+
+    .hero{font-family:Heros,sans-serif;font-weight:700;font-size:44pt;line-height:1;
+          text-transform:uppercase;margin:20pt 0 0;letter-spacing:-.005em}
+    .hero i{font-style:normal;color:var(--accent)}
+
+    .dates{display:flex;gap:30pt;margin:18pt 0 0}
+    .dates>div{min-width:7em}
+    .dates .lbl{display:block;color:var(--gray);margin-bottom:4pt}
+
+    .parties{display:grid;grid-template-columns:1fr 1fr;gap:36pt;margin:26pt 0 0}
+    .party .lbl{display:block;padding-bottom:5pt}
+    .party .rule{margin-bottom:7pt}
+
+    .items{margin:26pt 0 0}
+    .grid{display:grid;grid-template-columns:1fr 4.5em 7em 8em;gap:12pt;align-items:baseline}
+    .items .ch{padding-bottom:5pt}
+    .num{text-align:right;font-variant-numeric:tabular-nums}
+    .irow{padding:5.5pt 0;border-bottom:var(--hair)}
+
+    .totals{margin:22pt 0 0;display:flex;justify-content:flex-end}
+    .tbox{width:19em}
+    .trow{display:flex;justify-content:space-between;align-items:baseline;padding:5pt 0}
+    .trow .num{font-size:8pt;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+    .due{display:flex;justify-content:space-between;align-items:baseline;padding-top:9pt}
+    .duenum{font-family:Heros,sans-serif;font-weight:700;font-size:23pt;line-height:1;
+            color:var(--accent);font-variant-numeric:tabular-nums}
+
+    /* payment sits at the foot of the page, above the colophon */
+    .pay{margin:auto 0 0;padding-top:26pt;max-width:30em}
+    .pay .lbl{display:block;padding-bottom:5pt}
+    .pay .rule{margin-bottom:7pt}
+
+    .foot{padding-top:22pt}
+    .footrow{display:flex;justify-content:space-between;padding-top:6pt}
+  </style>
+  <main class="stage">
+   <div class="fit" id="fit">
+    <div class="sheet" id="sheet">
+
+      <header class="shead">
+        <span class="mk">◥◣_◢◤</span>
+        <span class="lbl">Invoice</span>
+      </header>
+      <div class="rule"></div>
+
+      <div class="hero" id="o_no"></div>
+
+      <div class="dates">
+        <div><span class="lbl dim">Issued</span><span class="val" id="o_issued"></span></div>
+        <div><span class="lbl dim">Due</span><span class="val" id="o_due"></span></div>
+        <div><span class="lbl dim">Terms</span><span class="val" id="o_terms"></span></div>
+      </div>
+
+      <section class="parties">
+        <div class="party"><span class="lbl acc">From</span><div class="rule"></div>
+          <span class="val" id="o_f1"></span><span class="val" id="o_f2"></span>
+          <span class="val" id="o_f3"></span><span class="val" id="o_f4"></span>
+          <span class="val" id="o_f5"></span></div>
+        <div class="party"><span class="lbl acc">Bill to</span><div class="rule"></div>
+          <span class="val" id="o_b1"></span><span class="val" id="o_b2"></span>
+          <span class="val" id="o_b3"></span><span class="val" id="o_b4"></span>
+          <span class="val" id="o_b5"></span></div>
+      </section>
+
+      <section class="items">
+        <div class="grid ch">
+          <span class="lbl acc">Description</span><span class="lbl acc num">Qty</span>
+          <span class="lbl acc num">Rate</span><span class="lbl acc num">Amount</span>
+        </div>
+        <div class="rule"></div>
+        <div id="o_rows"></div>
+      </section>
+
+      <section class="totals"><div class="tbox">
+        <div class="trow"><span class="lbl dim">Subtotal</span><span class="num" id="o_sub">$0.00</span></div>
+        <div class="hair"></div>
+        <div class="trow"><span class="lbl dim">Tax <span id="o_taxp">0</span>%</span>
+                          <span class="num" id="o_tax">$0.00</span></div>
+        <div class="rule"></div>
+        <div class="due"><span class="lbl">Total due</span>
+                         <span class="duenum" id="o_total">$0.00</span></div>
+      </div></section>
+
+      <section class="pay"><span class="lbl acc">Payment</span><div class="rule"></div>
+        <span class="val" id="o_p1"></span><span class="val" id="o_p2"></span>
+        <span class="val" id="o_p3"></span><span class="val" id="o_p4"></span>
+      </section>
+
+      <footer class="foot"><div class="rule"></div>
+        <div class="footrow lbl">
+          <span class="dim">Invoice <span id="o_nofoot"></span></span>
+          <span class="dim">Due <span id="o_duefoot">—</span></span>
+        </div>
+      </footer>
+
+    </div>
+   </div>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const FIELDS = ['no','issued','due','terms','f1','f2','f3','f4','f5',
+                'b1','b2','b3','b4','b5','tax','p1','p2','p3','p4'];
+const PLACE = {f1:'Your name',f2:'Street address',f3:'City, state, zip',f4:'Email',f5:'Phone',
+               b1:'Client company',b2:'Attn / contact',b3:'Street address',b4:'City, state, zip',
+               b5:'Email',p1:'Payment method',p2:'Account name',p3:'Account details',p4:'Bank',
+               issued:'—',due:'—',terms:'—'};
+const money = n => '$' + (Math.round(n*100)/100).toLocaleString('en-US',
+                    {minimumFractionDigits:2, maximumFractionDigits:2});
+
+let items = [];
+const blank = () => ({d:'',q:'',r:''});
+
+/* ---- form side ---- */
+function drawForm(){
+  const host = $('itemform');
+  host.innerHTML = '';
+  items.forEach((it, i) => {
+    const el = document.createElement('div');
+    el.className = 'item';
+    el.innerHTML =
+      `<button class="x" type="button" aria-label="Remove line">&times;</button>
+       <label class="fl"><span>Description</span>
+         <input data-k="d" data-i="${i}" placeholder="Work performed"></label>
+       <div class="duo">
+         <label class="fl"><span>Qty</span>
+           <input data-k="q" data-i="${i}" inputmode="decimal" placeholder="0"></label>
+         <label class="fl"><span>Rate</span>
+           <input data-k="r" data-i="${i}" inputmode="decimal" placeholder="0.00"></label>
+       </div>`;
+    el.querySelectorAll('input').forEach(inp => inp.value = items[i][inp.dataset.k]);
+    el.querySelector('.x').onclick = () => {
+      items.splice(i,1); if(!items.length) items.push(blank());
+      drawForm(); render(); save();
+    };
+    host.appendChild(el);
+  });
+}
+
+/* ---- invoice side ---- */
+function render(){
+  const g = id => $('i_'+id).value.trim();
+
+  // headword: prefix stays ink, the trailing digits go accent
+  const no = g('no') || 'INV-001';
+  const m = no.match(/^(.*?)(\d+)$/);
+  $('o_no').innerHTML = m
+    ? esc(m[1]) + '<i>' + esc(m[2]) + '</i>'
+    : '<i>' + esc(no) + '</i>';
+  $('o_nofoot').textContent = no;
+  $('o_duefoot').textContent = g('due') || '—';
+
+  FIELDS.forEach(k => {
+    if(k === 'no' || k === 'tax') return;      // these are written by hand below
+    const out = $('o_'+k); if(!out) return;
+    const v = g(k);
+    out.textContent = v || (PLACE[k] || '');
+    out.classList.toggle('ghost', !v);
+  });
+
+  const rows = $('o_rows'); rows.innerHTML = '';
+  let sub = 0;
+  items.forEach(it => {
+    const q = parseFloat(it.q) || 0, r = parseFloat(it.r) || 0, a = q*r;
+    if(!it.d && !q && !r) return;
+    sub += a;
+    const el = document.createElement('div');
+    el.className = 'grid irow';
+    el.innerHTML = `<span class="val">${esc(it.d)}</span>
+                    <span class="val num">${it.q || ''}</span>
+                    <span class="val num">${r ? money(r) : ''}</span>
+                    <span class="val num">${money(a)}</span>`;
+    rows.appendChild(el);
+  });
+
+  const pct = parseFloat(g('tax')) || 0, tax = sub*pct/100;
+  $('o_sub').textContent = money(sub);
+  $('o_taxp').textContent = g('tax') || '0';
+  $('o_tax').textContent = money(tax);
+  $('o_total').textContent = money(sub + tax);
+}
+const esc = s => String(s).replace(/[<>&]/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;'}[c]));
+
+/* ---- fit the page to the stage ---- */
+function fit(){
+  const stage = document.querySelector('.stage');
+  const w = stage.clientWidth - 40, sheetW = 8.5*96;
+  const z = Math.min(1, w/sheetW);
+  const f = $('fit');
+  f.style.transform = `scale(${z})`;
+  f.style.width = sheetW+'px';
+  f.style.height = (11*96*z)+'px';
+}
+
+/* ---- persistence across republishes (no account details kept) ---- */
+const state = () => ({
+  f: Object.fromEntries(FIELDS.filter(k => k !== 'p3').map(k => [k, $('i_'+k).value])),
+  it: items
+});
+const save = () => window.claude?.hot?.snapshot(state);
+function boot(d){
+  if(d && d.f) FIELDS.forEach(k => { if(d.f[k] != null) $('i_'+k).value = d.f[k]; });
+  items = (d && Array.isArray(d.it) && d.it.length) ? d.it : [blank(), blank(), blank()];
+  drawForm(); render(); fit();
+}
+
+document.addEventListener('input', e => {
+  const i = e.target.dataset.i;
+  if(i != null) items[i][e.target.dataset.k] = e.target.value;
+  render(); save();
+});
+$('add').onclick = () => { items.push(blank()); drawForm(); render(); save(); };
+addEventListener('resize', fit);
+
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot({});
+</script>
+
+</body>
+</html>
